@@ -351,7 +351,13 @@
       }
       sending = true;
       send.disabled = true;
+      // While it sends, the button reads "Sending" with a turning ring (page-request-a-demo.css) and keeps its width.
+      send.style.minWidth = `${send.offsetWidth}px`;
       send.setAttribute('aria-busy', 'true');
+      const label = send.firstChild;
+      const labelText = label.nodeValue;
+      label.nodeValue = 'Sending';
+      const started = Date.now();
       say(true, 'Sending your request.', ' This can take a minute or two. Please keep this page open.');
       const value = (name) => form.elements[name].value.trim();
       const email = value('email');
@@ -403,19 +409,27 @@
         clearTimeout(timer);
         clearTimeout(slow);
       }
+      // FormSubmit takes seconds to accept a request. No usable answer within 5 seconds means the service
+      // itself is down (error 521 on 7 Dec 2026), so the request did not go through.
+      const took = Date.now() - started;
+      const down = outcome === 'unknown' && took < 5000;
+      // A very quick answer still shows the ring for a moment, so the button never just flickers.
+      if (took < 800) await new Promise((done) => setTimeout(done, 800 - took));
       sending = false;
+      label.nodeValue = labelText;
+      send.style.minWidth = '';
       send.disabled = false;
       send.removeAttribute('aria-busy');
       if (outcome === 'sent') {
         form.reset();
         tried = false;
         say(true, 'Thanks, your request was sent.', `The Doxyle team will write back to ${email}.`);
-      } else if (outcome === 'failed') {
-        say(false, 'Your request was not sent.', 'Please try again in a moment, or write to us at ', true);
+      } else if (outcome === 'failed' || down) {
+        say(false, 'Your request was not sent.', 'Our form is not working right now. What you typed is still here. Please try again later, or write to us at ', true);
       } else {
         // The blue note, not the red one: the request may well have arrived (it did on 17 Nov 2026).
         // The fields stay filled in, so the visitor can copy them into an email.
-        say(true, 'We could not confirm that your request was sent.', 'It may still reach us. To be sure, you can also write to us at ', true);
+        say(true, 'This is taking too long.', 'Your request may have reached us, but we did not get an answer. To be sure, please write to us at ', true);
       }
     });
   }
